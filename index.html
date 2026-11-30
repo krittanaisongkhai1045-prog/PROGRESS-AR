@@ -823,25 +823,25 @@ function hXl(w,b){
    ${weeks.length?`<div class="tw"><table style="min-width:${230+weeks.length*100}px"><thead><tr><th colspan="2" style="text-align:left">BUILDING ${esc(b)}</th>${weeks.map(wk=>`<th style="text-align:center;${wk===dstr(now)?'color:var(--accent)':''}">${esc(f1(wk))} – ${esc(f1(dstr(dnum(wk)+6)))}<div class="sub" style="font-weight:400">${wk===dstr(now)?'สัปดาห์นี้':'&nbsp;'}</div></th>`).join('')}<th>รวม</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="card empty">ยังไม่มีแผนส่งห้อง กด “+ กำหนดแผนส่งห้อง” แล้วเลือกขั้นที่จะส่ง</div>'}</section>${dsec}`}
 
 /* ---------- รายงานตึกแบบ Progress of Work (QC1-QC4) ---------- */
-const QGROUPS=w=>{const g={};(w.statuses||[]).forEach((st,i)=>{const m=/QC\s*([1-4])/i.exec(st.name||'');if(i>0&&m)(g[m[1]]=g[m[1]]||[]).push(i)});return g};
+const QGROUPS=w=>{const g={};(w.statuses||[]).forEach((st,i)=>{const m=/QC\s*([1-4])/i.exec(st.name||'');if(i>0&&m)(g[m[1]]=g[m[1]]||[]).push(i)});const key=i=>{const n=w.statuses[i].name,m=/QC\s*([1-4])/i.exec(n);return (+m[1])*10+(/CLOSE|PASS|ผ่าน/i.test(n)?5:0)+i/1000};for(const q of Object.keys(g))g[q].sort((x,y)=>key(x)-key(y));const a=[].concat(...Object.values(g)).sort((x,y)=>key(x)-key(y));if(a.length)g.ALL=a;return g};
 const dfTh=s=>{const d=new Date(dnum(s)*DAY);return d.getUTCDate()+'/'+(d.getUTCMonth()+1)+'/'+(d.getUTCFullYear()+543)};
 async function qrPlan(b,f,rooms,stc,lt,wpx){
   let P=planOf(b,f);if(!P)return null;
   if(P.loading&&P.custom){if(S.db)pimgLoad(P.custom.img,P.custom.n);const t0=Date.now();while(Date.now()-t0<9000&&!S.pimg[P.custom.img])await new Promise(r=>setTimeout(r,150));P=planOf(b,f)}
   if(!P||!P.img)return null;
-  const RM=roomsOf(b,f),by=new Map(rooms.filter(r=>String(r.f)===String(f)).map(r=>[String(r.c),r])),k=Math.min(wpx/P.w,330/P.h),pw=Math.round(P.w*k*2),ph=Math.round(P.h*k*2);
+  const RM=roomsOf(b,f),by=new Map(rooms.filter(r=>String(r.f)===String(f)).map(r=>[String(r.c),r])),k=Math.min(wpx/P.w,400/P.h),pw=Math.round(P.w*k*2),ph=Math.round(P.h*k*2);
   let sv=`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${P.w} ${P.h}" width="${pw}" height="${ph}"><rect width="${P.w}" height="${P.h}" fill="#fff"/><image xlink:href="${P.img}" x="0" y="0" width="${P.w}" height="${P.h}"/>`;
   for(const c of Object.keys(RM)){const pl=RM[c],r=by.get(String(c));if(!r)continue;const col=stc(r.sx);
     sv+=`<polygon points="${pl.map(q=>q.map(v=>Math.round(v*10)/10).join(',')).join(' ')}" fill="${col}" fill-opacity="${r.sx<0?.45:.8}" stroke="#1b2430" stroke-opacity=".6" stroke-width="${(P.w/900).toFixed(2)}"/>`;
-    const xs=pl.map(q=>q[0]),ys=pl.map(q=>q[1]),[cx,cy]=centroid(pl),fs=Math.min((Math.max(...xs)-Math.min(...xs))/3.2,(Math.max(...ys)-Math.min(...ys))/2.2,P.w/38);
-    if(fs>=P.w/180)sv+=`<text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="${fs.toFixed(1)}" fill="#fff" stroke="#1b2430" stroke-width="${(fs*.22).toFixed(1)}" paint-order="stroke">${esc(String(c).slice(-3))}</text>`}
+    const [cx,cy]=centroid(pl),fs=P.w/36;
+    sv+=`<text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-family="Arial,Helvetica,sans-serif" font-weight="800" font-size="${fs.toFixed(1)}" fill="#111" stroke="#fff" stroke-width="${(fs*.32).toFixed(1)}" paint-order="stroke" stroke-linejoin="round">${esc(String(c).slice(-3))}</text>`}
   sv+='</svg>';const url=URL.createObjectURL(new Blob([sv],{type:'image/svg+xml;charset=utf-8'}));
   try{const im=await imgEl(url),cv=document.createElement('canvas');cv.width=pw;cv.height=ph;const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,pw,ph);x.drawImage(im,0,0,pw,ph);return{data:cv.toDataURL('image/jpeg',.9),w:Math.round(pw/2),h:Math.round(ph/2)}}finally{URL.revokeObjectURL(url)}}
-async function qrBuild(w,b,gi,pf){
+async function qrBuild(w,b,gi,pf,rd){rd=rd||todayS();
   const idxs=QGROUPS(w)[gi],first=idxs[0],last=idxs[idxs.length-1],n=w.statuses.length,cmN=msIdx(w,'cm')!=null?mL(w,'cm'):null;
   const old=S.qp;S.qp=w.statuses[first].name===cmN?'cm':w.statuses[first].name;qcApply(w);let rooms;try{rooms=[...qcRooms(w,b).values()]}finally{S.qp=old;qcApply(w)}
   if(!rooms.length)return null;
-  const names=idxs.map(i=>w.statuses[i].name),now=wkMon(todayN());
+  const names=idxs.map(i=>w.statuses[i].name),now=wkMon(dnum(rd));
   const pdOf=r=>{let best=null;for(const nm of names){const e=S.hand[r.b+'|'+r.k+'|'+(nm===cmN?'cm':nm)]||(nm===cmN?S.hand[r.b+'|'+r.k]:null);if(e&&e.w&&(!best||e.w<best))best=e.w}return best};
   const L=idxs.map((_,k)=>String.fromCharCode(65+k)),NONE='#f6c9d3';
   for(const r of rooms){const m=Math.min(...r.items.map(x=>x.i));r.sx=m<first?-1:Math.max(...idxs.filter(x=>x<=m));r.pct=Math.round(r.items.reduce((a,x)=>a+x.i,0)/r.items.length/(n-1)*100);r.plan=pdOf(r)}
@@ -857,20 +857,20 @@ async function qrBuild(w,b,gi,pf){
   const legend=`<table style="border-collapse:collapse;font-size:12px"><tr><td colspan="2" style="padding:2px 6px;font-weight:700">จำนวนห้องทั้งหมด ${T} ห้อง</td><td style="padding:2px 8px;font-weight:700">ห้อง</td><td style="padding:2px 8px;font-weight:700">%</td></tr>${lg.map(([sx,l,nm])=>{const c=stc(sx),k=cnt.get(sx)||0;return `<tr><td style="${bd}background:${c};color:${tx(c)};font-weight:700;text-align:center;width:34px">${l}</td><td style="padding:2px 8px;min-width:200px">${esc(nm)}</td><td style="text-align:right;padding:2px 8px;font-weight:700">${k}</td><td style="text-align:right;padding:2px 8px">${pc(k)}</td></tr>`}).join('')}</table>`;
   const wkc=(sx,off)=>rooms.filter(r=>r.sx===sx&&r.plan&&wkMon(dnum(r.plan))===now+off).length;
   const hd=(t,bg)=>`<th style="${bd}background:${bg};padding:3px 8px" colspan="2">${t}</th>`,sub=bg=>`<th style="${bd}background:${bg};padding:2px 6px;font-weight:600">ห้อง</th><th style="${bd}background:${bg};padding:2px 6px;font-weight:600">%</th>`;
-  const sumT=`<table style="border-collapse:collapse;font-size:12px"><thead><tr><th style="${bd}background:#d9d4e8;padding:4px 8px" rowspan="2">ลำดับ</th><th style="${bd}background:#d9d4e8;padding:4px 8px" rowspan="2">สรุปความก้าวหน้า ประจำวันที่ ${esc(dfTh(dstr(todayN())))}</th>${hd('วันนี้','#fff89a')}${hd('แผนส่งสัปดาห์นี้','#e6efd8')}${hd('แผนส่งสัปดาห์หน้า','#e6efd8')}</tr><tr>${sub('#fff89a')}${sub('#e6efd8')}${sub('#e6efd8')}</tr></thead><tbody>${idxs.map((x,k)=>{const c0=cnt.get(x)||0,a=wkc(x,0),d=wkc(x,7);return `<tr style="background:${stc(x)}33"><td style="${bd}text-align:center;padding:3px 6px">${k+1}</td><td style="${bd}padding:3px 8px">${esc(w.statuses[x].name)}</td><td style="${bd}text-align:right;padding:3px 8px;font-weight:700">${c0}</td><td style="${bd}text-align:right;padding:3px 8px;color:#c00">${pc(c0)}</td><td style="${bd}text-align:right;padding:3px 8px">${a}</td><td style="${bd}text-align:right;padding:3px 8px;color:#c00">${pc(a)}</td><td style="${bd}text-align:right;padding:3px 8px">${d}</td><td style="${bd}text-align:right;padding:3px 8px;color:#c00">${pc(d)}</td></tr>`}).join('')}</tbody></table>`;
+  const sumT=`<table style="border-collapse:collapse;font-size:12px"><thead><tr><th style="${bd}background:#d9d4e8;padding:4px 8px" rowspan="2">ลำดับ</th><th style="${bd}background:#d9d4e8;padding:4px 8px" rowspan="2">สรุปความก้าวหน้า ประจำวันที่ ${esc(dfTh(rd))}</th>${hd('วันนี้','#fff89a')}${hd('แผนส่งสัปดาห์นี้','#e6efd8')}${hd('แผนส่งสัปดาห์หน้า','#e6efd8')}</tr><tr>${sub('#fff89a')}${sub('#e6efd8')}${sub('#e6efd8')}</tr></thead><tbody>${idxs.map((x,k)=>{const c0=cnt.get(x)||0,a=wkc(x,0),d=wkc(x,7);return `<tr style="background:${stc(x)}33"><td style="${bd}text-align:center;padding:3px 6px">${k+1}</td><td style="${bd}padding:3px 8px">${esc(w.statuses[x].name)}</td><td style="${bd}text-align:right;padding:3px 8px;font-weight:700">${c0}</td><td style="${bd}text-align:right;padding:3px 8px;color:#c00">${pc(c0)}</td><td style="${bd}text-align:right;padding:3px 8px">${a}</td><td style="${bd}text-align:right;padding:3px 8px;color:#c00">${pc(a)}</td><td style="${bd}text-align:right;padding:3px 8px">${d}</td><td style="${bd}text-align:right;padding:3px 8px;color:#c00">${pc(d)}</td></tr>`}).join('')}</tbody></table>`;
   const wpx=Math.max(1000,90+cols.length*66+40);
-  let pimg=null;if(pf!=='none'){const fl=pf&&pf!=='auto'?[pf]:planFl(b);for(const f of (pf==='auto'||!pf?[...fl].sort((x,y)=>x-y):fl)){try{pimg=await qrPlan(b,f,rooms,stc,lt,430);if(pimg){pimg.f=f;break}}catch(e){}}}
+  let pimg=null;if(pf!=='none'){const fl=pf&&pf!=='auto'?[pf]:planFl(b);for(const f of (pf==='auto'||!pf?[...fl].sort((x,y)=>x-y):fl)){try{pimg=await qrPlan(b,f,rooms,stc,lt,520);if(pimg){pimg.f=f;break}}catch(e){}}}
   const pHtml=pimg?`<div style="margin-left:auto"><img src="${pimg.data}" style="width:${pimg.w}px;height:${pimg.h}px;display:block;border:1px solid #bbb"><div style="text-align:center;font-weight:700;font-size:13px;margin-top:4px">Key plan. · ชั้น ${esc(pimg.f)}</div></div>`:'';
-  return {w:wpx,html:`<style>.qrp table{width:auto!important;min-width:0!important;background:#fff!important;border-radius:0!important}.qrp td,.qrp th{color:#111;text-transform:none!important;letter-spacing:0!important;white-space:nowrap;position:static!important;background-color:#fff;opacity:1!important}.qrp thead th{text-align:center;color:#111}.qrp tr{background:transparent}.qrp td{text-align:left}</style><div class="qrp" style="width:${wpx}px;background:#fff;color:#111;padding:18px 20px;font-family:inherit"><div style="text-align:center;font-weight:700;font-size:18px">BUILDING - ${esc(b)}   PROGRESS OF WORK</div><div style="display:flex;justify-content:space-between;font-size:13px;margin:6px 0 10px"><span>Process inspection of work. (QC-${gi}) · งาน ${esc(w.name)}</span><span>Update: ${esc(dfTh(dstr(todayN())))}</span></div>${tbl}<div style="display:flex;gap:30px;margin-top:16px;align-items:flex-start"><div>${legend}<div style="margin-top:16px">${sumT}</div></div>${pHtml}</div><div style="font-size:10px;color:#666;margin-top:8px">ตัวอักษรในช่องสี = สถานะต่ำสุดของทุกรายการในห้อง · % = ความคืบหน้าเฉลี่ยของรายการในห้อง · วันที่สีน้ำเงิน = วันที่นัดส่งห้อง</div></div>`}}
-async function qrExport(w,bl,gi,fmt,size,pf){
+  return {w:wpx,html:`<style>.qrp table{width:auto!important;min-width:0!important;background:#fff!important;border-radius:0!important}.qrp td,.qrp th{color:#111;text-transform:none!important;letter-spacing:0!important;white-space:nowrap;position:static!important;background-color:#fff;opacity:1!important}.qrp thead th{text-align:center;color:#111}.qrp tr{background:transparent}.qrp td{text-align:left}</style><div class="qrp" style="width:${wpx}px;background:#fff;color:#111;padding:18px 20px;font-family:inherit"><div style="text-align:center;font-weight:700;font-size:18px">BUILDING - ${esc(b)}   PROGRESS OF WORK</div><div style="display:flex;justify-content:space-between;font-size:13px;margin:6px 0 10px"><span>Process inspection of work. (${gi==='ALL'?'QC1–QC4':'QC-'+gi}) · งาน ${esc(w.name)}</span><span>Update: ${esc(dfTh(rd))}</span></div>${tbl}<div style="display:flex;gap:30px;margin-top:16px;align-items:flex-start"><div>${legend}<div style="margin-top:16px">${sumT}</div></div>${pHtml}</div><div style="font-size:10px;color:#666;margin-top:8px">ตัวอักษรในช่องสี = สถานะต่ำสุดของทุกรายการในห้อง · % = ความคืบหน้าเฉลี่ยของรายการในห้อง · วันที่สีน้ำเงิน = วันที่นัดส่งห้อง</div></div>`}}
+async function qrExport(w,bl,gi,fmt,size,pf,rd){
   if(!window.html2canvas||!(window.jspdf&&window.jspdf.jsPDF))return toast('โหลดตัวช่วยส่งออกไม่สำเร็จ ลองรีเฟรชหน้า');
   if(!S.dl)return toast('ส่งออกไฟล์ไม่ได้ในมุมมองนี้');
   toast('กำลังสร้างไฟล์…');let ok=0;
-  for(const b of bl){const r=await qrBuild(w,b,gi,pf);if(!r)continue;
+  for(const b of bl){const r=await qrBuild(w,b,gi,pf,rd);if(!r)continue;
     const host=document.createElement('div');host.style.cssText='position:fixed;left:-99999px;top:0';host.innerHTML=r.html;document.body.appendChild(host);
     try{if(document.fonts&&document.fonts.ready)await document.fonts.ready;
       const el=host.lastChild,cv=await html2canvas(el,{scale:Math.min(2,12000/el.offsetWidth,12000/el.offsetHeight),backgroundColor:'#ffffff',logging:false});
-      const nm=`modeva-QC${gi}-ตึก${b}-${new Date().toISOString().slice(0,10)}`.replace(/[^\w฀-๿-]+/g,'_');
+      const nm=`modeva-${gi==='ALL'?'QC1-4':'QC'+gi}-ตึก${b}-${rd||todayS()}`.replace(/[^\w฀-๿-]+/g,'_');
       if(fmt==='pdf'){const land=cv.width>=cv.height,pdf=new window.jspdf.jsPDF({orientation:land?'landscape':'portrait',unit:'mm',format:size.toLowerCase()}),W=pdf.internal.pageSize.getWidth(),H=pdf.internal.pageSize.getHeight(),m=8,k=Math.min((W-2*m)/cv.width,(H-2*m)/cv.height);
         pdf.addImage(cv.toDataURL('image/jpeg',.95),'JPEG',m,m,cv.width*k,cv.height*k);await S.dl.save({filename:nm+'.pdf',data:pdf.output('blob')})}
       else{const jp=fmt==='jpg',blob=await new Promise(x=>cv.toBlob(x,jp?'image/jpeg':'image/png',.95));await S.dl.save({filename:nm+(jp?'.jpg':'.png'),data:blob})}
@@ -879,10 +879,11 @@ async function qrExport(w,bl,gi,fmt,size,pf){
 function qrDialog(){
   const ws=worksSorted().filter(w=>Object.keys(QGROUPS(w)).length);if(!ws.length)return toast('ยังไม่มีงานที่มีสถานะ QC1–QC4');
   const cur=ws.find(x=>x.id===S.qw)||ws[0];
-  const gOpt=w=>Object.keys(QGROUPS(w)).sort().map(g=>`<option value="${g}">QC${g}</option>`).join('');
+  const gOpt=w=>{const k=Object.keys(QGROUPS(w)).filter(g=>g!=='ALL').sort();return (QGROUPS(w).ALL?`<option value="ALL">QC1–QC4 ทั้งหมด (ทุกสถานะในรายงานเดียว)</option>`:'')+k.map(g=>`<option value="${g}">QC${g} เท่านั้น</option>`).join('')};
   modal(`<h2>ส่งออกรายงานตึก (Progress of Work)</h2><div class="sub">แบบตารางรายห้องแยกชั้น พร้อมสรุปจำนวนและแผนส่ง</div>
    <div class="field"><label for="rp_w">งาน</label><select id="rp_w">${ws.map(w=>`<option value="${w.id}" ${w.id===cur.id?'selected':''}>${esc(w.name)}</option>`).join('')}</select></div>
    <div class="field"><label for="rp_g">ขั้น QC</label><select id="rp_g">${gOpt(cur)}</select></div>
+   <div class="field"><label for="rp_d">วันที่ของรายงาน (ใช้เป็น "Update" และนับแผนส่งสัปดาห์นี้/หน้า)</label><input id="rp_d" type="date" value="${todayS()}"></div>
    <div class="field"><label for="rp_b">ตึก</label><select id="rp_b"><option value="ALL">ทุกตึก (แยกไฟล์ละตึก)</option>${S.meta.buildings.map(x=>`<option value="${esc(x)}" ${x===(S.hb||S.qb)?'selected':''}>ตึก ${esc(x)}</option>`).join('')}</select></div>
    <div class="field"><label for="rp_p">แปลน (Key plan) มุมขวาล่าง</label><select id="rp_p"><option value="auto">อัตโนมัติ (ชั้นต่ำสุดที่มีแปลน)</option>${[...new Set(S.meta.buildings.flatMap(planFl))].sort((x,y)=>x-y).map(f=>`<option value="${esc(f)}">ชั้น ${esc(f)}</option>`).join('')}<option value="none">ไม่แสดงแปลน</option></select></div>
    <div class="field"><label for="rp_f">รูปแบบไฟล์</label><select id="rp_f"><option value="pdf">PDF</option><option value="png">ภาพ PNG</option><option value="jpg">ภาพ JPG</option></select></div>
@@ -891,8 +892,8 @@ function qrDialog(){
     const sync=()=>el.querySelectorAll('[data-pdf]').forEach(e=>e.hidden=$('#rp_f').value!=='pdf');
     el.onchange=ev=>{if(ev.target.id==='rp_w'){const w=ws.find(x=>x.id===$('#rp_w').value);$('#rp_g').innerHTML=gOpt(w)}sync()};
     el.onclick=async ev=>{const bt=ev.target.closest('button');if(!bt)return;if(bt.hasAttribute('data-x'))return closeM();
-      const w=ws.find(x=>x.id===$('#rp_w').value),g=$('#rp_g').value,b=$('#rp_b').value,f=$('#rp_f').value,s=$('#rp_s').value,pf=$('#rp_p').value;closeM();
-      await qrExport(w,b==='ALL'?S.meta.buildings:[b],g,f,s,pf)}})}
+      const w=ws.find(x=>x.id===$('#rp_w').value),g=$('#rp_g').value,b=$('#rp_b').value,f=$('#rp_f').value,s=$('#rp_s').value,pf=$('#rp_p').value,rd=$('#rp_d').value||todayS();closeM();
+      await qrExport(w,b==='ALL'?S.meta.buildings:[b],g,f,s,pf,rd)}})}
 
 function vQC2(){
   const ws=qcWorks(),pc=qpBar;
