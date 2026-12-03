@@ -720,6 +720,7 @@ function vHand(){
     <div class="card"><span class="lb">เคยไม่ผ่าน (ส่งซ้ำ)</span><span class="big" style="color:var(--warn)">${cnt.fail}</span></div>
     <div class="card"><span class="lb">Defect ที่ยังเปิด</span><span class="big" style="color:var(--warn)">${dOpen}</span></div></div></section>`;
   if(!rooms.length)return h+`<div class="card empty" style="margin-top:16px">ยังไม่มีข้อมูลห้องของ${esc(w.name)}ในตึกนี้</div>`;
+  if(hm==='rep'){const i=h.indexOf('<section class="sec"><div class="qs">');return (i>0?h.slice(0,i):h).replace(qpBar(),'')+qrPanel(b)}
   if(hm==='xl')return h+hXl(w,b);
   if(hm==='week'){
     if(!planned.length)return h+`<div class="card empty" style="margin-top:16px">ยังไม่มีแผนส่งห้อง ${cw?'กด “+ กำหนดแผนส่งห้อง” เพื่อเลือกห้องและสัปดาห์ที่จะส่ง':''}</div>`;
@@ -832,41 +833,51 @@ async function qrPlan(b,f,rooms,stc,lt,wpx){
   const RM=roomsOf(b,f),by=new Map(rooms.filter(r=>String(r.f)===String(f)).map(r=>[String(r.c),r])),k=Math.min(wpx/P.w,400/P.h),pw=Math.round(P.w*k*2),ph=Math.round(P.h*k*2);
   let sv=`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${P.w} ${P.h}" width="${pw}" height="${ph}"><rect width="${P.w}" height="${P.h}" fill="#fff"/><image xlink:href="${P.img}" x="0" y="0" width="${P.w}" height="${P.h}"/>`;
   for(const c of Object.keys(RM)){const pl=RM[c],r=by.get(String(c));if(!r)continue;const col=stc(r.sx);
-    sv+=`<polygon points="${pl.map(q=>q.map(v=>Math.round(v*10)/10).join(',')).join(' ')}" fill="${col}" fill-opacity="${r.sx<0?.45:.8}" stroke="#1b2430" stroke-opacity=".6" stroke-width="${(P.w/900).toFixed(2)}"/>`;
+    sv+=`<polygon points="${pl.map(q=>q.map(v=>Math.round(v*10)/10).join(',')).join(' ')}" fill="${col}" fill-opacity="${r.sx<0?.45:.8}" stroke="${r.cu?'#ff1f8e':'#1b2430'}" stroke-opacity="${r.cu?1:.6}" stroke-width="${(P.w/(r.cu?250:900)).toFixed(2)}"/>`;
     const [cx,cy]=centroid(pl),fs=P.w/36;
     sv+=`<text x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-family="Arial,Helvetica,sans-serif" font-weight="800" font-size="${fs.toFixed(1)}" fill="#111" stroke="#fff" stroke-width="${(fs*.32).toFixed(1)}" paint-order="stroke" stroke-linejoin="round">${esc(String(c).slice(-3))}</text>`}
   sv+='</svg>';const url=URL.createObjectURL(new Blob([sv],{type:'image/svg+xml;charset=utf-8'}));
   try{const im=await imgEl(url),cv=document.createElement('canvas');cv.width=pw;cv.height=ph;const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,pw,ph);x.drawImage(im,0,0,pw,ph);return{data:cv.toDataURL('image/jpeg',.9),w:Math.round(pw/2),h:Math.round(ph/2)}}finally{URL.revokeObjectURL(url)}}
-async function qrBuild(w,b,gi,pf,rd){rd=rd||todayS();
+async function qrBuild(w,b,gi,pf,rd,st,web){rd=rd||todayS();st=st||'xl';
   const idxs=QGROUPS(w)[gi],first=idxs[0],last=idxs[idxs.length-1],n=w.statuses.length,cmN=msIdx(w,'cm')!=null?mL(w,'cm'):null;
   const old=S.qp;S.qp=w.statuses[first].name===cmN?'cm':w.statuses[first].name;qcApply(w);let rooms;try{rooms=[...qcRooms(w,b).values()]}finally{S.qp=old;qcApply(w)}
   if(!rooms.length)return null;
   const names=idxs.map(i=>w.statuses[i].name),now=wkMon(dnum(rd));
   const pdOf=r=>{let best=null;for(const nm of names){const e=S.hand[r.b+'|'+r.k+'|'+(nm===cmN?'cm':nm)]||(nm===cmN?S.hand[r.b+'|'+r.k]:null);if(e&&e.w&&(!best||e.w<best))best=e.w}return best};
   const L=idxs.map((_,k)=>String.fromCharCode(65+k)),NONE='#f6c9d3';
-  for(const r of rooms){const m=Math.min(...r.items.map(x=>x.i));r.sx=m<first?-1:Math.max(...idxs.filter(x=>x<=m));r.pct=Math.round(r.items.reduce((a,x)=>a+x.i,0)/r.items.length/(n-1)*100);r.plan=pdOf(r)}
+  for(const r of rooms){const m=Math.min(...r.items.map(x=>x.i));r.sx=m<first?-1:Math.max(...idxs.filter(x=>x<=m));r.pct=Math.round(r.items.reduce((a,x)=>a+x.i,0)/r.items.length/(n-1)*100);r.plan=pdOf(r);r.cu=isCust(r.b,r.f,r.c)}
   const cols=[...new Set(rooms.map(r=>r.c))].sort((a,c)=>String(a).localeCompare(String(c),undefined,{numeric:true})),floors=[...new Set(rooms.map(r=>r.f))].sort((a,c)=>c-a),map=new Map(rooms.map(r=>[r.f+'-'+r.c,r]));
   const stc=sx=>sx<0?NONE:sc(w.statuses[sx].color),lt=sx=>sx<0?'-':L[idxs.indexOf(sx)],tx=c=>fg(c);
   const bd='border:1px solid #777;';
   const cell=r=>{if(!r)return `<td style="${bd}background:#e4e4e4;"></td>`;const c=stc(r.sx),code=b+(String(r.c).length<=2?r.f+String(r.c):r.c);
-    return `<td style="${bd};padding:0;vertical-align:top;background:#fff"><div style="font-size:12px;padding:6px 2px 2px;text-align:center;white-space:nowrap">${esc(code)}</div><div style="font-size:11px;color:#1637c9;height:18px;text-align:center;white-space:nowrap">${r.plan?esc(dfTh(r.plan)):'&nbsp;'}</div><div style="font-size:12px;padding-bottom:3px;text-align:center;white-space:nowrap"><span style="color:${c==='#f6c9d3'?'#d33':c}">▶</span> ${r.pct}%</div><div style="height:22px;line-height:22px;background:${c};color:${tx(c)};text-align:center;font-weight:700;font-size:11px">${lt(r.sx)}</div></td>`};
+    return `<td style="${r.cu?'border:3px solid #ff4fa3;':bd};padding:0;vertical-align:top;background:${r.cu?'#fff0f7':'#fff'}"><div style="font-size:12px;padding:6px 2px 2px;text-align:center;white-space:nowrap;${r.cu?'font-weight:800':''}">${r.cu?'<span style="color:#e0287f">★</span> ':''}${esc(code)}</div><div style="font-size:11px;color:#1637c9;height:18px;text-align:center;white-space:nowrap">${r.plan?esc(dfTh(r.plan)):'&nbsp;'}</div><div style="font-size:12px;padding-bottom:3px;text-align:center;white-space:nowrap"><span style="color:${c==='#f6c9d3'?'#d33':c}">▶</span> ${r.pct}%</div><div style="height:22px;line-height:22px;background:${c};color:${tx(c)};text-align:center;font-weight:700;font-size:11px">${lt(r.sx)}</div></td>`};
   const tbl=`<table class="qrm" style="border-collapse:collapse;font-size:11px"><thead><tr><th style="${bd}background:#b8dce8;padding:4px 0;width:64px">Floor</th>${cols.map(c=>`<th style="${bd}background:#b8dce8;font-weight:600;padding:3px 0">${esc(c)}</th>`).join('')}<th style="padding:0;border:0;background:#fff;width:44px"></th></tr></thead><tbody>${floors.map(f=>`<tr><td style="${bd}background:#b8dce8;font-weight:700;text-align:center;font-size:14px;padding:0">${f}</td>${cols.map(c=>cell(map.get(f+'-'+c))).join('')}<td style="border:0;padding:0 6px;font-size:11px">${rooms.filter(r=>r.f===f).length}</td></tr>`).join('')}</tbody></table>`;
   const T=rooms.length,cnt=new Map();rooms.forEach(r=>cnt.set(r.sx,(cnt.get(r.sx)||0)+1));
   const pc=v=>T?Math.round(v/T*100)+'%':'0%';
   const lg=[[-1,'-','ยังไม่ถึงขั้น '+names[0]],...idxs.map((x,k)=>[x,L[k],w.statuses[x].name])];
   const legend=`<table style="border-collapse:collapse;font-size:12px"><tr><td colspan="2" style="padding:2px 6px;font-weight:700">จำนวนห้องทั้งหมด ${T} ห้อง</td><td style="padding:2px 8px;font-weight:700">ห้อง</td><td style="padding:2px 8px;font-weight:700">%</td></tr>${lg.map(([sx,l,nm])=>{const c=stc(sx),k=cnt.get(sx)||0;return `<tr><td style="${bd}background:${c};color:${tx(c)};font-weight:700;text-align:center;width:34px">${l}</td><td style="padding:2px 8px;min-width:200px">${esc(nm)}</td><td style="text-align:right;padding:2px 8px;font-weight:700">${k}</td><td style="text-align:right;padding:2px 8px">${pc(k)}</td></tr>`}).join('')}</table>`;
+
+  const rcode=r=>b+(String(r.c).length<=2?r.f+String(r.c):r.c),dsh=d=>{const x=new Date(dnum(d)*DAY);return x.getUTCDate()+'/'+(x.getUTCMonth()+1)};
+  const chip=(r,sh)=>{const c=stc(r.sx);return `<span style="display:inline-block;border-left:6px solid ${c};background:#f1f4f7;border-radius:6px;padding:3px 8px;font-size:13px;white-space:nowrap"><b>${esc(rcode(r))}</b>${sh?'':` <span style="color:#667">${r.pct}%</span>`}${r.plan?` <span style="color:#1637c9;font-size:11px">${esc(dsh(r.plan))}</span>`:''}</span>`};
+  const bar=(v,c)=>`<div style="height:8px;background:#e3e8ee;border-radius:4px;overflow:hidden"><div style="height:8px;width:${v}%;background:${c}"></div></div>`;
+  const tile=`<div class="qrm" style="display:grid;grid-template-columns:54px repeat(${cols.length},minmax(0,1fr)) 40px;gap:5px;align-items:stretch"><div></div>${cols.map(c=>`<div style="text-align:center;font-weight:700;color:#556">${esc(c)}</div>`).join('')}<div></div>${floors.map(f=>`<div style="display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;background:#e9eef3;border-radius:8px">${f}</div>${cols.map(c=>{const r=map.get(f+'-'+c);if(!r)return '<div></div>';const k=stc(r.sx);return `<div style="background:${k};color:${tx(k)};border-radius:8px;text-align:center;padding:8px 0 6px"><div style="font-weight:800;font-size:15px">${esc(rcode(r))}</div><div style="font-size:12px;opacity:.9">${r.pct}%${r.plan?' · '+esc(dsh(r.plan)):''}</div></div>`}).join('')}<div style="display:flex;align-items:center;font-size:12px;color:#667">${rooms.filter(r=>r.f===f).length}</div>`).join('')}</div>`;
+  const fcards=floors.map(f=>{const rs=rooms.filter(r=>r.f===f).sort((a,c)=>String(a.c).localeCompare(String(c.c),undefined,{numeric:true})),av=Math.round(rs.reduce((a,r)=>a+r.pct,0)/rs.length);return `<div style="display:flex;align-items:center;gap:16px;border:1px solid #cfd6dd;border-radius:12px;padding:10px 14px;margin-bottom:9px"><div style="width:92px;text-align:center;flex:none"><div style="font-size:11px;color:#667">ชั้น</div><div style="font-size:30px;font-weight:800;line-height:1.1">${f}</div><div style="font-size:12px;margin:3px 0">${av}% · ${rs.length} ห้อง</div>${bar(av,'#2f9e6b')}</div><div style="display:flex;flex-wrap:wrap;gap:7px">${rs.map(r=>chip(r)).join('')}</div></div>`}).join('');
+  const stlist=lg.map(([sx,l,nm])=>{const rs=rooms.filter(r=>r.sx===sx).sort((a,c)=>a.f-c.f||String(a.c).localeCompare(String(c.c),undefined,{numeric:true})),c=stc(sx),pp=T?Math.round(rs.length/T*100):0;return `<div style="display:flex;gap:14px;align-items:stretch;border:1px solid #cfd6dd;border-radius:12px;margin-bottom:9px;overflow:hidden"><div style="width:230px;flex:none;background:${c};color:${tx(c)};padding:10px 14px"><div style="font-size:12px;opacity:.85">${l==='-'?'ยังไม่ถึงขั้น':'สถานะ '+l}</div><div style="font-weight:800;font-size:17px">${esc(l==='-'?names[0]:nm)}</div><div style="font-size:28px;font-weight:800;line-height:1.2">${rs.length} <span style="font-size:13px;font-weight:600">ห้อง · ${pp}%</span></div></div><div style="display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px 10px 0;align-content:center;flex:1">${rs.length?rs.map(r=>chip(r,1)).join(''):'<span style="color:#889;font-size:13px">ไม่มีห้องในสถานะนี้</span>'}</div></div>`}).join('');
+  const body=st==='tile'?tile:st==='floor'?fcards:st==='stage'?stlist:tbl;
+  const cus=rooms.filter(r=>r.cu).sort((a,c)=>a.f-c.f||String(a.c).localeCompare(String(c.c),undefined,{numeric:true}));
+  const cuT=cus.length?`<div style="margin-top:16px"><table style="border-collapse:collapse;font-size:12px"><thead><tr><th colspan="5" style="border:1px solid #c0287a;background:#ff4fa3;color:#1a0610;padding:4px 10px;text-align:left">★ ห้องลูกค้า ${cus.length} ห้อง</th></tr><tr><th style="${bd}background:#ffd6e8;padding:3px 10px">ห้อง</th><th style="${bd}background:#ffd6e8;padding:3px 10px">ชื่อลูกค้า / หมายเหตุ</th><th style="${bd}background:#ffd6e8;padding:3px 10px">สถานะปัจจุบัน</th><th style="${bd}background:#ffd6e8;padding:3px 10px">ความคืบหน้า</th><th style="${bd}background:#ffd6e8;padding:3px 10px">นัดส่ง</th></tr></thead><tbody>${cus.map(r=>{const c=stc(r.sx);return `<tr><td style="${bd}padding:3px 10px;font-weight:700">${esc(b+(String(r.c).length<=2?r.f+String(r.c):r.c))}</td><td style="${bd}padding:3px 10px">${esc(custName(r.b,r.f,r.c))||'-'}</td><td style="${bd}padding:3px 10px;background:${c};color:${tx(c)};font-weight:700">${r.sx<0?esc('ยังไม่ถึงขั้น '+names[0]):lt(r.sx)+' · '+esc(w.statuses[r.sx].name)}</td><td style="${bd}padding:3px 10px;text-align:right">${r.pct}%</td><td style="${bd}padding:3px 10px;color:#1637c9">${r.plan?esc(dfTh(r.plan)):'-'}</td></tr>`}).join('')}</tbody></table></div>`:'';
   const wkc=(sx,off)=>rooms.filter(r=>r.sx===sx&&r.plan&&wkMon(dnum(r.plan))===now+off).length;
   const hd=(t,bg)=>`<th style="${bd}background:${bg};padding:3px 8px" colspan="2">${t}</th>`,sub=bg=>`<th style="${bd}background:${bg};padding:2px 6px;font-weight:600">ห้อง</th><th style="${bd}background:${bg};padding:2px 6px;font-weight:600">%</th>`;
   const sumT=`<table style="border-collapse:collapse;font-size:12px"><thead><tr><th style="${bd}background:#d9d4e8;padding:4px 8px" rowspan="2">ลำดับ</th><th style="${bd}background:#d9d4e8;padding:4px 8px" rowspan="2">สรุปความก้าวหน้า ประจำวันที่ ${esc(dfTh(rd))}</th>${hd('วันนี้','#fff89a')}${hd('แผนส่งสัปดาห์นี้','#e6efd8')}${hd('แผนส่งสัปดาห์หน้า','#e6efd8')}</tr><tr>${sub('#fff89a')}${sub('#e6efd8')}${sub('#e6efd8')}</tr></thead><tbody>${idxs.map((x,k)=>{const c0=cnt.get(x)||0,a=wkc(x,0),d=wkc(x,7);return `<tr style="background:${stc(x)}33"><td style="${bd}text-align:center;padding:3px 6px">${k+1}</td><td style="${bd}padding:3px 8px">${esc(w.statuses[x].name)}</td><td style="${bd}text-align:right;padding:3px 8px;font-weight:700">${c0}</td><td style="${bd}text-align:right;padding:3px 8px;color:#c00">${pc(c0)}</td><td style="${bd}text-align:right;padding:3px 8px">${a}</td><td style="${bd}text-align:right;padding:3px 8px;color:#c00">${pc(a)}</td><td style="${bd}text-align:right;padding:3px 8px">${d}</td><td style="${bd}text-align:right;padding:3px 8px;color:#c00">${pc(d)}</td></tr>`}).join('')}</tbody></table>`;
-  const wpx=Math.max(1700,90+cols.length*80+40);
+  const wpx=web?1240:Math.max(1700,90+cols.length*80+40);
   let pimg=null;if(pf!=='none'){const fl=pf&&pf!=='auto'?[pf]:planFl(b);for(const f of (pf==='auto'||!pf?[...fl].sort((x,y)=>x-y):fl)){try{pimg=await qrPlan(b,f,rooms,stc,lt,440);if(pimg){pimg.f=f;break}}catch(e){}}}
   const pHtml=pimg?`<div><img src="${pimg.data}" style="width:${pimg.w}px;height:${pimg.h}px;display:block;border:1px solid #bbb"><div style="text-align:center;font-weight:700;font-size:13px;margin-top:4px">Key plan. · ชั้น ${esc(pimg.f)}</div></div>`:'';
-  return {w:wpx,html:`<style>.qrp table{width:auto!important;min-width:0!important;background:#fff!important;border-radius:0!important}.qrp td,.qrp th{color:#111;text-transform:none!important;letter-spacing:0!important;white-space:nowrap;position:static!important;background-color:#fff;opacity:1!important}.qrp thead th{text-align:center;color:#111}.qrp .qrm{width:100%!important;table-layout:fixed}.qrp tr{background:transparent}.qrp td{text-align:left}</style><div class="qrp" style="width:${wpx}px;background:#fff;color:#111;padding:18px 20px;font-family:inherit"><div style="text-align:center;font-weight:700;font-size:18px">BUILDING - ${esc(b)}   PROGRESS OF WORK</div><div style="display:flex;justify-content:space-between;font-size:13px;margin:6px 0 10px"><span>Process inspection of work. (${gi==='ALL'?'QC1–QC4':'QC-'+gi}) · งาน ${esc(w.name)}</span><span>Update: ${esc(dfTh(rd))}</span></div>${tbl}<div style="display:flex;justify-content:space-between;gap:28px;margin-top:18px;align-items:flex-start"><div>${legend}</div><div>${sumT}</div>${pHtml}</div><div style="font-size:10px;color:#666;margin-top:8px">ตัวอักษรในช่องสี = สถานะต่ำสุดของทุกรายการในห้อง · % = ความคืบหน้าเฉลี่ยของรายการในห้อง · วันที่สีน้ำเงิน = วันที่นัดส่งห้อง</div></div>`}}
-async function qrExport(w,bl,gi,fmt,size,pf,rd){
+  return {w:wpx,html:`<style>.qrp table{width:auto!important;min-width:0!important;background:#fff!important;border-radius:0!important}.qrp td,.qrp th{color:#111;text-transform:none!important;letter-spacing:0!important;white-space:nowrap;position:static!important;background-color:#fff;opacity:1!important}.qrp thead th{text-align:center;color:#111}.qrp .qrm{width:100%!important;table-layout:fixed}.qrp tr{background:transparent}.qrp td{text-align:left}</style><div class="qrp" style="width:${wpx}px;background:#fff;color:#111;padding:18px 20px;font-family:inherit"><div style="text-align:center;font-weight:700;font-size:18px">BUILDING - ${esc(b)}   PROGRESS OF WORK</div><div style="display:flex;justify-content:space-between;font-size:13px;margin:6px 0 10px"><span>Process inspection of work. (${gi==='ALL'?'QC1–QC4':'QC-'+gi}) · งาน ${esc(w.name)}</span><span>Update: ${esc(dfTh(rd))}</span></div>${body}<div style="display:flex;justify-content:space-between;gap:28px;margin-top:18px;align-items:flex-start;${web?'flex-wrap:wrap':''}"><div>${legend}</div><div>${sumT}</div>${pHtml}</div>${cuT}<div style="font-size:10px;color:#666;margin-top:8px">ตัวอักษรในช่องสี = สถานะต่ำสุดของทุกรายการในห้อง · % = ความคืบหน้าเฉลี่ยของรายการในห้อง · วันที่สีน้ำเงิน = วันที่นัดส่งห้อง · ★ กรอบชมพู = ห้องลูกค้า</div></div>`}}
+async function qrExport(w,bl,gi,fmt,size,pf,rd,st){
   if(!window.html2canvas||!(window.jspdf&&window.jspdf.jsPDF))return toast('โหลดตัวช่วยส่งออกไม่สำเร็จ ลองรีเฟรชหน้า');
   if(!S.dl)return toast('ส่งออกไฟล์ไม่ได้ในมุมมองนี้');
   toast('กำลังสร้างไฟล์…');let ok=0;
-  for(const b of bl){const r=await qrBuild(w,b,gi,pf,rd);if(!r)continue;
+  for(const b of bl){const r=await qrBuild(w,b,gi,pf,rd,st);if(!r)continue;
     const host=document.createElement('div');host.style.cssText='position:fixed;left:-99999px;top:0';host.innerHTML=r.html;document.body.appendChild(host);
     try{if(document.fonts&&document.fonts.ready)await document.fonts.ready;
       const el=host.lastChild,cv=await html2canvas(el,{scale:Math.min(2,12000/el.offsetWidth,12000/el.offsetHeight),backgroundColor:'#ffffff',logging:false});
@@ -892,8 +903,32 @@ function qrDialog(){
     const sync=()=>el.querySelectorAll('[data-pdf]').forEach(e=>e.hidden=$('#rp_f').value!=='pdf');
     el.onchange=ev=>{if(ev.target.id==='rp_w'){const w=ws.find(x=>x.id===$('#rp_w').value);$('#rp_g').innerHTML=gOpt(w)}sync()};
     el.onclick=async ev=>{const bt=ev.target.closest('button');if(!bt)return;if(bt.hasAttribute('data-x'))return closeM();
-      const w=ws.find(x=>x.id===$('#rp_w').value),g=$('#rp_g').value,b=$('#rp_b').value,f=$('#rp_f').value,s=$('#rp_s').value,pf=$('#rp_p').value,rd=$('#rp_d').value||todayS();closeM();
-      await qrExport(w,b==='ALL'?S.meta.buildings:[b],g,f,s,pf,rd)}})}
+      const w=ws.find(x=>x.id===$('#rp_w').value),g=$('#rp_g').value,b=$('#rp_b').value,f=$('#rp_f').value,s=$('#rp_s').value,pf=$('#rp_p').value,rd=$('#rp_d').value||todayS(),st='xl';closeM();
+      await qrExport(w,b==='ALL'?S.meta.buildings:[b],g,f,s,pf,rd,st)}})}
+
+
+const QRS=[['xl','1 ตารางแบบ Excel'],['tile','2 กระเบื้องสี (Heat map)'],['floor','3 การ์ดรายชั้น'],['stage','4 จัดกลุ่มตามสถานะ']];
+const qrCfg=()=>{if(!S.qrc){let t='xl';try{t=localStorage.getItem('mp_qrt')||'xl'}catch(e){}S.qrc={t,g:'ALL',p:'auto',d:todayS()}}return S.qrc};
+const qrGOpt=(w,g)=>{const k=Object.keys(QGROUPS(w)).filter(x=>x!=='ALL').sort();return (QGROUPS(w).ALL?`<option value="ALL" ${g==='ALL'?'selected':''}>QC1–QC4 ทั้งหมด</option>`:'')+k.map(x=>`<option value="${x}" ${g===x?'selected':''}>QC${x} เท่านั้น</option>`).join('')};
+function qrPanel(b){
+  const ws=worksSorted().filter(x=>Object.keys(QGROUPS(x)).length);
+  if(!ws.length)return '<div class="card empty" style="margin-top:12px">ยังไม่มีงานที่มีสถานะ QC1–QC4</div>';
+  const c=qrCfg(),w=ws.find(x=>x.id===c.w)||ws[0];c.w=w.id;if(!QGROUPS(w)[c.g])c.g=QGROUPS(w).ALL?'ALL':Object.keys(QGROUPS(w))[0];
+  const fl=[...new Set(S.meta.buildings.flatMap(planFl))].sort((x,y)=>x-y);
+  setTimeout(qrFill,0);
+  return `<section class="sec"><div class="row noexp" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
+   <label class="sub">งาน<select id="qc_w" style="display:block">${ws.map(x=>`<option value="${x.id}" ${x.id===w.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label>
+   <label class="sub">ขั้น QC<select id="qc_g" style="display:block">${qrGOpt(w,c.g)}</select></label>
+   <label class="sub">แปลน<select id="qc_p" style="display:block"><option value="auto" ${c.p==='auto'?'selected':''}>อัตโนมัติ</option>${fl.map(f=>`<option value="${esc(f)}" ${String(c.p)===String(f)?'selected':''}>ชั้น ${esc(f)}</option>`).join('')}<option value="none" ${c.p==='none'?'selected':''}>ไม่แสดง</option></select></label>
+   <label class="sub">วันที่<input id="qc_d" type="date" value="${esc(c.d)}" style="display:block"></label></div>
+   <div class="row noexp" style="margin-top:10px"><span class="sub">แบบการแสดงผล</span><div class="chips">${QRS.map(([k,l])=>`<button class="chip" data-a="qrt" data-k="${k}" aria-pressed="${c.t===k}">${l}</button>`).join('')}</div></div>
+   <div id="qrv" class="card" style="margin-top:12px;padding:12px;overflow:hidden;background:#fff"><div class="sub" style="color:#556">กำลังสร้างรายงาน…</div></div></section>`}
+async function qrFill(){
+  const el=document.getElementById('qrv');if(!el||S.view!=='hand'||S.hmode!=='rep')return;
+  const c=qrCfg(),w=worksSorted().find(x=>x.id===c.w);if(!w)return;const tok=S._qrk=(S._qrk||0)+1;
+  const r=await qrBuild(w,S.hb,c.g,c.p,c.d,c.t,true),el2=document.getElementById('qrv');if(tok!==S._qrk||!el2)return;
+  if(!r){el2.innerHTML='<div class="sub" style="color:#556">ตึกนี้ไม่มีห้องในงานนี้</div>';return}
+  const z=Math.min(1,(el2.clientWidth-24)/r.w);el2.innerHTML=`<div style="zoom:${z.toFixed(3)};width:${r.w}px">${r.html}</div>`}
 
 function vQC2(){
   const ws=qcWorks(),pc=qpBar;
@@ -1743,7 +1778,7 @@ function rptAct(a,d){
   if(a==='rpnext'){rpGo(1);return true}
   if(a==='rpfs'){try{const o=document.getElementById('rpres');if(document.fullscreenElement)document.exitFullscreen();else o.requestFullscreen()}catch(e){}return true}
   return false}
-document.addEventListener('change',e=>{const t=e.target;if(t&&t.id==='qp_sel'){S.qp=t.value;try{localStorage.setItem('mp_qp',t.value)}catch(err){}render();return}if(t&&t.id==='rws'){S.rws=+t.value;S.ra=null;try{localStorage.setItem('mp_rws',String(S.rws))}catch(err){}render()}});
+document.addEventListener('change',e=>{const t=e.target;if(t&&/^qc_[wgpd]$/.test(t.id)){const c=qrCfg(),k=t.id.slice(3);c[{w:'w',g:'g',p:'p',d:'d'}[k]]=t.value||todayS();if(k==='w')c.g='ALL';render();return}if(t&&t.id==='qp_sel'){S.qp=t.value;try{localStorage.setItem('mp_qp',t.value)}catch(err){}render();return}if(t&&t.id==='rws'){S.rws=+t.value;S.ra=null;try{localStorage.setItem('mp_rws',String(S.rws))}catch(err){}render()}});
 
 /* ---------- ส่งออก PDF / PowerPoint (สไลด์ 16:9) ---------- */
 /* merged: replaces the earlier image-based rpExpForm/rpExport export (native editable slides) */
@@ -2679,6 +2714,7 @@ document.addEventListener('click',async e=>{
   else if(a==='qb'){S.qb=d.b;render()}
   else if(a==='hb'){S.hb=d.b;render()}
   else if(a==='qrp'){qrDialog()}
+  else if(a==='qrt'){qrCfg().t=d.k;try{localStorage.setItem('mp_qrt',d.k)}catch(e){}render()}
   else if(a==='hmo'){S.hmode=d.k;render()}
   else if(a==='hroom'){if(d.s){S.qp=d.s;qcApply({id:S.qw,...S.works[S.qw]})}hSheet(d.k)}
   else if(a==='hst'){let l=hstGet()||[];l=l.includes(d.k)?l.filter(x=>x!==d.k):[...l,d.k];S._hst=l;try{localStorage.setItem('mp_hst',JSON.stringify(l))}catch(e){}render()}
