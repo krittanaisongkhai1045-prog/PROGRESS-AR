@@ -654,13 +654,16 @@ function qcApply(w){const d=JSON.parse(QCD);for(const k of Object.keys(d)){QCS[k
 Object.defineProperty(QCS.no,0,{get:()=>dim(),set:()=>{},configurable:true});
 const qcSkip=c=>/^F4$/i.test(String(c).trim());
 const qcWorks=()=>worksSorted().filter(w=>qpIdx(w)!=null);
-function qcRooms(w,b){const ci=qpIdx(w),qi=msIdx(w,'qc2'),rooms=new Map();
+const qcLink=w=>/SPC/i.test(w.name)?[]:worksSorted().filter(x=>x.id!==w.id&&/SPC/i.test(x.name)&&qpIdx(x)!=null);
+const qcNote=w=>qcLink(w).length?' และ'+qcLink(w).map(x=>esc(x.name)).join(', ')+' (ตั้งแต่ชั้น 2)':'';
+function qcRooms(w,b,solo){const ci=qpIdx(w),qi=msIdx(w,'qc2'),rooms=new Map();
   for(const g of gridsOf(w.id,b)){if(g.kind==='percent'||g.rowLabel)continue;
     for(const [k,v] of Object.entries(g.cells||{})){if(!has(v))continue;const j=k.indexOf('-'),f=+k.slice(0,j),c=k.slice(j+1),key=g.building+'|'+k;if(qcSkip(c))continue;
       let r=rooms.get(key);if(!r){r={b:g.building,f,c,k,items:[]};rooms.set(key,r)}
-      r.items.push({n:g.item,o:g.order||0,i:sIdx(w,v),s:v})}}
-  for(const r of rooms.values()){r.items.sort((a,b)=>a.o-b.o);r.miss=r.items.filter(x=>x.i<ci);
-    r.st=r.miss.length?'no':S.qp!=='cm'?'close':(qi!=null&&r.items.every(x=>x.i>=qi))?'close':r.items.some(x=>x.i>ci)?'open':'wait'}
+      r.items.push({n:g.item,o:g.order||0,i:sIdx(w,v),s:v,c:ci,q:qi})}}
+  if(!solo)for(const w2 of qcLink(w)){const c2=qpIdx(w2),q2=msIdx(w2,'qc2');for(const g of gridsOf(w2.id,b)){if(g.kind==='percent'||g.rowLabel)continue;for(const [k,v] of Object.entries(g.cells||{})){if(!has(v))continue;const j=k.indexOf('-'),f=+k.slice(0,j),c=k.slice(j+1);if(f<2||qcSkip(c))continue;const r=rooms.get(g.building+'|'+k);if(r)r.items.push({n:g.item+' ('+w2.name+')',o:1e6+(g.order||0),i:sIdx(w2,v),s:v,c:c2,q:q2,w:w2})}}}
+  for(const r of rooms.values()){r.items.sort((a,b)=>a.o-b.o);r.miss=r.items.filter(x=>x.i<x.c);
+    r.st=r.miss.length?'no':S.qp!=='cm'?'close':r.items.every(x=>x.q!=null&&x.i>=x.q)?'close':r.items.some(x=>x.i>x.c)?'open':'wait'}
   return rooms}
 const qcCount=rs=>{const o={t:rs.length,no:0,wait:0,open:0,close:0};rs.forEach(r=>o[r.st]++);o.pass=o.t-o.no;return o};
 function qcMap(w,bl,rooms){const rs=rooms.filter(r=>r.b===bl);if(!rs.length)return '';
@@ -677,7 +680,7 @@ function qroomSheet(w,r){qcApply(w);const ci=qpIdx(w),q=QCS[r.st];
   modal(`<h2>ตึก ${esc(r.b)} · ชั้น ${r.f} · ห้อง ${esc(r.c)}</h2>
    <div class="chip" style="align-self:flex-start;background:${q[0]};color:${fg(q[0])};border-color:${q[0]};font-weight:600">${q[2]}</div>
    ${r.miss.length?`<div class="sub">ยังไม่ผ่าน ${QL}: ${r.miss.map(x=>esc(x.n)).join(', ')}</div>`:`<div class="sub">ทุกรายการผ่าน ${QL} แล้ว</div>`}
-   ${r.items.map(x=>{const s=w.statuses[x.i]||{color:'#ccc'};return `<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span>${esc(x.n)}</span><span class="chip" style="background:${sc(s.color)};color:${fg(sc(s.color))};border-color:${sc(s.color)};white-space:nowrap">${esc(x.s)}</span></div>`}).join('')}
+   ${r.items.map(x=>{const s=(x.w||w).statuses[x.i]||{color:'#ccc'};return `<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span>${esc(x.n)}</span><span class="chip" style="background:${sc(s.color)};color:${fg(sc(s.color))};border-color:${sc(s.color)};white-space:nowrap">${esc(x.s)}</span></div>`}).join('')}
    <button class="btn" data-hs>แผนส่งห้อง / Defect</button><button class="btn" data-x>ปิด</button>`,el=>{el.onclick=e=>{if(e.target.closest('[data-hs]')){closeM();return hSheet(r.b+'|'+r.k)}if(e.target.closest('[data-x]'))closeM()}})}
 const qpBar=()=>`<div class="row noexp" style="margin-top:10px"><span class="sub">แสดงเป็นผ่านเมื่อถึงขั้น</span><select id="qp_sel" style="width:auto;min-width:220px" aria-label="สถานะที่นับว่าผ่าน">${(()=>{const W=worksSorted(),cmN=new Set(W.map(x=>msIdx(x,'cm')!=null?mL(x,'cm'):null).filter(Boolean)),w0=W.find(x=>msIdx(x,'cm')!=null),seen=new Set(),o=[];if(w0)o.push(['cm',mL(w0,'cm')]);for(const x of W)(x.statuses||[]).forEach((st,i)=>{if(i<1||cmN.has(st.name)||seen.has(st.name))return;seen.add(st.name);o.push([st.name,st.name])});return o.map(([k,l])=>`<option value="${esc(k)}" ${S.qp===k?'selected':''}>${esc(l)}</option>`).join('')})()}</select></div>`;
 /* ---------- ส่งห้อง: แผนรายสัปดาห์ / ผ่าน-ไม่ผ่าน / Defect ---------- */
@@ -708,7 +711,7 @@ function vHand(){
   const ch=new Map(rooms.map(r=>[r,handChain(r)])),planned=rooms.filter(r=>ch.get(r));
   const cnt={pass:0,wait:0,fail:0};planned.forEach(r=>{const c=ch.get(r);if(c.cur.o==='pass')cnt.pass++;else cnt.wait++;if(c.fails)cnt.fail++});
   const dOpen=rooms.reduce((a,r)=>a+dfOpen(dKey(r)),0);
-  let h=`<div class="row" style="justify-content:space-between"><div><h1 style="font-size:22px;font-weight:700">ส่งห้อง · แผนรายสัปดาห์</h1><div class="sub">ห้องผ่านเมื่อทุกรายการของ${esc(w.name)}ถึง ${esc(QL)} ขึ้นไป · ถ้าสัปดาห์ที่นัดส่งแล้วไม่ผ่าน ระบบจะย้ายไปส่งใหม่สัปดาห์ถัดไป</div></div>
+  let h=`<div class="row" style="justify-content:space-between"><div><h1 style="font-size:22px;font-weight:700">ส่งห้อง · แผนรายสัปดาห์</h1><div class="sub">ห้องผ่านเมื่อทุกรายการของ${esc(w.name)}${qcNote(w)}ถึง ${esc(QL)} ขึ้นไป · ถ้าสัปดาห์ที่นัดส่งแล้วไม่ผ่าน ระบบจะย้ายไปส่งใหม่สัปดาห์ถัดไป</div></div>
    <div class="row noexp">${cw?'<button class="btn pri" data-a="hplan">+ กำหนดแผนส่งห้อง</button><button class="btn" data-a="hdef">+ เพิ่ม Defect</button>':''}<button class="btn sm" data-a="qrp">รายงานตึก QC1–4</button><button class="btn sm" data-a="exp">ส่งออก PDF / ภาพ</button></div></div>
    <div class="row" style="margin-top:12px">${ws.length>1?`<div class="chips">${ws.map(x=>`<button class="chip" data-a="qw" data-w="${x.id}" aria-pressed="${x.id===w.id}">${esc(x.name)}</button>`).join('')}</div>`:''}<div class="chips">${bl.map(x=>`<button class="chip" data-a="hb" data-b="${esc(x)}" aria-pressed="${x===b}">ตึก ${esc(x)}</button>`).join('')}</div></div>${qpBar()}
    <div class="row" style="margin-top:10px"><div class="chips">${[['xl','ตาราง PLAN / ACTUAL'],['week','ตามสัปดาห์'],['room','ตารางห้อง'],['defect','รายการ Defect']].map(([k,l])=>`<button class="chip" data-a="hmo" data-k="${k}" aria-pressed="${hm===k}">${l}</button>`).join('')}</div></div>
@@ -840,7 +843,7 @@ async function qrPlan(b,f,rooms,stc,lt,wpx){
   try{const im=await imgEl(url),cv=document.createElement('canvas');cv.width=pw;cv.height=ph;const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,pw,ph);x.drawImage(im,0,0,pw,ph);return{data:cv.toDataURL('image/jpeg',.9),w:Math.round(pw/2),h:Math.round(ph/2)}}finally{URL.revokeObjectURL(url)}}
 async function qrBuild(w,b,gi,pf,rd,st,web){rd=rd||todayS();st=st||'xl';
   const idxs=QGROUPS(w)[gi],first=idxs[0],last=idxs[idxs.length-1],n=w.statuses.length,cmN=msIdx(w,'cm')!=null?mL(w,'cm'):null;
-  const old=S.qp;S.qp=w.statuses[first].name===cmN?'cm':w.statuses[first].name;qcApply(w);let rooms;try{rooms=[...qcRooms(w,b).values()]}finally{S.qp=old;qcApply(w)}
+  const old=S.qp;S.qp=w.statuses[first].name===cmN?'cm':w.statuses[first].name;qcApply(w);let rooms;try{rooms=[...qcRooms(w,b,true).values()]}finally{S.qp=old;qcApply(w)}
   if(!rooms.length)return null;
   const names=idxs.map(i=>w.statuses[i].name),now=wkMon(dnum(rd));
   const pdOf=r=>{let best=null;for(const nm of names){const e=S.hand[r.b+'|'+r.k+'|'+(nm===cmN?'cm':nm)]||(nm===cmN?S.hand[r.b+'|'+r.k]:null);if(e&&e.w&&(!best||e.w<best))best=e.w}return best};
@@ -934,7 +937,7 @@ function vQC2(){
   const ws=qcWorks(),pc=qpBar;
   if(!ws.length)return `<div class="card empty">ยังไม่มีงานที่ตั้งขั้นนี้ไว้ ตั้งค่าได้ที่ “ตั้งค่างาน” ของแต่ละงาน</div>`+pc();
   const w=ws.find(x=>x.id===S.qw)||ws[0];S.qw=w.id;qcApply(w);const b=S.qb,all=[...qcRooms(w,b).values()],n=qcCount(all);
-  let h=`<div class="row" style="justify-content:space-between"><div><h1 style="font-size:22px;font-weight:700">QC2 ผ่านหรือยังไม่ผ่าน</h1><div class="sub">ห้องจะผ่านเมื่อทุกรายการของ${esc(w.name)}ในห้องนั้นถึง ${esc(QL)} ขึ้นไป</div></div>
+  let h=`<div class="row" style="justify-content:space-between"><div><h1 style="font-size:22px;font-weight:700">QC2 ผ่านหรือยังไม่ผ่าน</h1><div class="sub">ห้องจะผ่านเมื่อทุกรายการของ${esc(w.name)}${qcNote(w)}ในห้องนั้นถึง ${esc(QL)} ขึ้นไป</div></div>
    <div class="row noexp"><button class="btn sm" data-a="qrp">รายงานตึก QC1–4</button><button class="btn sm" data-a="exp">ส่งออก PDF / ภาพ</button></div></div>
    <div class="row" style="margin-top:12px">${ws.length>1?`<div class="chips">${ws.map(x=>`<button class="chip" data-a="qw" data-w="${x.id}" aria-pressed="${x.id===w.id}">${esc(x.name)}</button>`).join('')}</div>`:''}${bldChips(b,'qb')}</div>${pc()}`;
   if(!n.t)return h+`<div class="card empty" style="margin-top:16px">ยังไม่มีข้อมูลห้องของ${esc(w.name)}${b==='ALL'?'':'ในตึกนี้'}</div>`;
